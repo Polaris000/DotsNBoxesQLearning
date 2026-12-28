@@ -1,121 +1,72 @@
-# DotsNBoxesQLearning
+# Dots & Boxes Q-Learning
 
-## Abstract
-Reinforcement learning is an area of machine learning that is concerned with algorithms for training agents to perform some task within their environments. RL algorithms have a concept of rewards for agents. The agents are given rewards depending upon their performance on their tasks and the RL algorithms teach the agents to take actions that maximize overall reward. Q-Learning is a reinforcement learning algorithm that teaches agents to learn a value for every possible action in every state. The possible configurations of the agent and the environment are the states for the algorithm. Once the agent is properly trained, the action with the maximum Q-value at each state will lead the agent to the most optimal outcome. 
+Empirical study of tabular Q-Learning agents playing two-player **Dots and Boxes** across **500,000 simulated games** per pairing on a 9-dot (`3 × 3`) grid. Evaluates how learning rate (`α`), discount factor (`γ`), exploration rate (`ε`), and opponent strength govern convergence and win share.
 
-Q-Learning is parameterized by three main parameters which affect how well the trained agent performs. The **learning rate** determines how much weight is assigned to new information received when performing a new iteration vs the old information from all the previous iterations. If this parameter is too high, there will be too much fluctuation in the Q-values with every iteration and the training will be unstable. If it is too low, the agent will take too long to learn proper Q-values. 
+Full analysis and win-share curves are documented in [`Report.pdf`](Report.pdf).
 
-The second parameter, **discount factor**, determines how much weight is given to future rewards as compared to immediate rewards. If the discount factor is low, the agent will more strongly favour immediate rewards while a high discount factor favours high rewards in the future. 
+## Key Findings
 
-![](/assets/qlearning.PNG)
+- **Exploration (`ε`):** High exploration degrades policy quality sharply; `ε ≈ 0.1` performs best, with rapid falloff toward `ε = 0.5`.
+- **Self-play vs. heuristic opponents:** Training against another Q-Learning agent (`Q2`) produces the strongest policy, outperforming agents trained against a `Random` opponent (`Q1`), which in turn outperforms training against a deterministic `Simple` baseline (`Q3`).
+- **Learning rate & discount (`α`, `γ`):** Effects depend on the matchup; in Q-Learning self-play, lower learning rates slightly improve final win share.
+- **Training history symmetry:** Two Q-Learning agents initialized with different amounts of prior experience converge to similar final performance when trained against each other, indicating low sensitivity to experience ordering.
 
-The third parameter **epsilon** controls the degree of exploration. As the agent is being trained some actions may initially appear to lead to a high reward. If the agent always picks the action with the best Q-value, during training, it will not be able to visit all state-action pairs. The epsilon factor allows the agent to “explore” during training time by picking an action which appears to be sub-optimal in the hope that it will lead to high rewards in the future. A high epsilon means that the agent will perform too much exploration, leading to slower convergence while a low epsilon leads to low exploration which can result in actually optimal actions for each state not being found.
+## Problem Formulation
 
+In Dots and Boxes, players alternate drawing horizontal or vertical edges on an `N × N` dot grid, scoring a point whenever they complete a `1 × 1` box. Each board configuration maps to a state in `StateMatrix`, and each available edge maps to an action.
 
-## The DotsNBoxes Game
-we use Q-Learning to train an agent to play the game dots and boxes. This game consists of a board with a grid of dots. During each round a player connects two dots with a horizontal or vertical line. If a player draws a line that closes a box, they get a point. The player with the maximum number of points wins. For this game, every board configuration is a state for the Q-Learning algorithm and actions consist of drawing horizontal or vertical lines between available dots.
+<p align="center">
+  <img src="assets/qlearning.PNG" alt="Q-Learning update rule" width="480" />
+</p>
 
-![](/assets/dnb.PNG)
+<p align="center">
+  <img src="assets/dnb.PNG" alt="Dots and Boxes board" width="320" />
+</p>
 
+## Experiment Matrix
 
-## Project Implementation
-Our goal was to understanding how QLearning worked in the context of the two-player DotsNBoxes game. We played different combinations of three kinds of agents in pairs and analyzed the results. These agents were:
-- QLearning Agent: uses the QLearning Algorithm
-- Random Agent: randomly chooses an available line
-- Simple Agent: chooses the numerically smallest line available (lines are numbered starting from 0)
+Three agent implementations were evaluated across 500,000 games per pairing:
 
-We analyzed results based on the three parameters: learning rate, discount factor and epsilon and played 500,000 games between any given pair of agents on a 9-dot square grid. The following summarizes the experiments we conducted.
+- **`QLAgent`** — Tabular Q-Learning agent with serialized Q-table (`StateMatrix` via Java `Serializable`).
+- **`Random`** — Selects uniformly among available edges.
+- **`Simple`** — Deterministic baseline selecting the lowest-indexed available edge.
 
-    Q-Learning vs Random (Q1)
-    Q-Learning vs Simple (Q3)
-    Q-Learning vs Q-Learning (Q2)
-    Q2 vs Random (Q5)
-    Q1 vs Q-Learning (Q4)
-    Q4 vs Q5 (Q6)
-    Q3 vs Q1 (Q7)
-    Q1 vs Q2 (Q8)
-    
-#### Note:
-In the experiment representation above, `<Agent 1> <Agent 2> (<Agent 3>)` means that `Agent 1` is trained by playing against `Agent 2` and the resulting trained agent would be `Agent 3`.
+| Experiment | Training Matchup | Resulting Agent |
+| :---: | --- | :---: |
+| 1 | `QLAgent` vs. `Random` | `Q1` |
+| 2 | `QLAgent` vs. `QLAgent` | `Q2` |
+| 3 | `QLAgent` vs. `Simple` | `Q3` |
+| 4 | `Q1` vs. `QLAgent` | `Q4` |
+| 5 | `Q2` vs. `Random` | `Q5` |
+| 6 | `Q4` vs. `Q5` | `Q6` |
+| 7 | `Q3` vs. `Q1` | `Q7` |
+| 8 | `Q1` vs. `Q2` | `Q8` |
 
-From the listed experiments, its apparent that a mechanism to store trained QLearning agents is necessary. To do that, we used java's `Serializable` interface and then performed writing and loading operations on objects of the `StateMatrix` class, which represents a QLearning agent's q-table.
+## Quickstart
 
-```java
-public static void save_table(String filename, StateMatrix obj)
-{
-    try
-    {
-        FileOutputStream fileOut = new FileOutputStream(filename);
-        ObjectOutputStream out = new ObjectOutputStream(fileOut);
-        out.writeObject(obj);
-        out.close();
-        fileOut.close();
-    }
+Compile and run from inside [`DotsandBoxes/`](DotsandBoxes/):
 
-    catch (IOException e)
-    {
-        e.printStackTrace();
-    }
-}
+```bash
+cd DotsandBoxes
+javac Bootstrapper.java agent/*.java agent/QL/*.java engine/*.java
+java Bootstrapper 3
 ```
 
-```java
-public static StateMatrix load_table(String filename) throws IOException, OutOfMemoryError
-{
-    StateMatrix stateMatrix;
-    ObjectInputStream objStream = new ObjectInputStream(
-            new FileInputStream(filename));
+`<grid size>` specifies the number of dots along each side of the square board (e.g., `3` for a 9-dot grid).
 
-    try
-    {
-        stateMatrix = (StateMatrix) objStream.readObject();
-    }
+### Configuring Agents & Hyperparameters
 
-    catch (ClassNotFoundException e)
-    {
-        throw new IOException(e.getMessage());
-    }
-
-    finally
-    {
-        objStream.close();
-    }
-
-    return stateMatrix;
-} 
-```
-
-    
-## Results
-We noticed the following trends in the experiments:
-- A high epsilon is very harmful towards agent performance. Optimal performance is achieved at around 0.1 with rapid degradation on going up to 0.5. 
-- The effect of learning rate and discount factor varies from case to case. When training two Q-learning agents against one another, a lower learning rate slightly improves final performance.
-- When training two Q-learning agents with different levels of previous experience, both converge to equivalent final performance. Also, the order in which experience is gathered does not matter much.
-- In experiment 7, we see that Q1 performs slightly better than Q3 initially and in experiment 8 we see that Q2 performs significantly better than Q1 initially. This indicates that training against a random agent is better than simple agent while training against another Q-learning agent gives the best performance.
-
-To see the win share vs games played plots and a detailed analysis, have a look at the **Experiments** section of our [report](Report.pdf).
-
-## Usage
-
-Bootstrapper.java
-
-Running this file starts the experiment between the two specified agents.   
-
-    $ javac Bootstrapper.java
-    $ java Bootstrapper <grid size: the number of dots on any side>
-    
-The agents can be specified by modifying the [agents section](https://github.com/Polaris000/DotsNBoxesQLearning/blob/cab5389d0819a853f48b14734a2ca80d300ef43c/DotsandBoxes/Bootstrapper.java#L70) of Bootstrapper.java.
+Edit the agent configuration block in [`DotsandBoxes/Bootstrapper.java`](DotsandBoxes/Bootstrapper.java) to choose agent types (`QLAgent`, `Random`, `Simple`), Q-table checkpoint paths, and hyperparameters (`lr`, `discount`, `epsilon`):
 
 ```java
-// define agents in agentParams
-// agent 1
+// Agent 1
 agentParams.add("Random");
 filenames.add("./Q1");
 lrs.add(0.6f);
 discounts.add(0.5f);
 epsilons.add(0.1f);
 
-// agent 2
+// Agent 2
 agentParams.add("QLAgent");
 filenames.add("./Q3");
 lrs.add(0.6f);
@@ -123,14 +74,31 @@ discounts.add(0.5f);
 epsilons.add(0.1f);
 ```
 
+## Repository Structure
 
-    
-## Acknowledgements
-This project is a team effort. Contributions were made by:
+```text
+.
+├── DotsandBoxes/
+│   ├── Bootstrapper.java        # Experiment runner, CLI entrypoint, and agent configuration
+│   ├── agent/
+│   │   ├── Agent.java           # Base agent interface
+│   │   ├── QLAgent.java         # Tabular Q-Learning implementation
+│   │   ├── RandomPlayer.java    # Uniform random baseline
+│   │   ├── Simple.java          # Deterministic index-ordered baseline
+│   │   └── QL/StateMatrix.java  # Serializable Q-table state representation
+│   └── engine/
+│       ├── Game.java            # Simulation loop and win-share tracking
+│       ├── Grid.java            # Board state and move legality
+│       └── ScoreTable.java      # Scoring and round statistics
+├── assets/                      # Architecture and game figures
+└── Report.pdf                   # Full experimental report and win-share plots
+```
+
+## Contributors
+
 - Aniruddha Karajgi
 - Atmadeep Banerjee
 
+## License
 
-For more information regarding this project, have a look at our [report](Report.pdf).
-  
-  
+[MIT](LICENSE)
